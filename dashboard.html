@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sales Forecast Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --bg2: #111118;
+    --bg3: #1a1a24;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.14);
+    --text: #f0f0f8;
+    --muted: rgba(240,240,248,0.45);
+    --accent: #6ee7b7;
+    --accent2: #818cf8;
+    --accent3: #fb923c;
+    --danger: #f87171;
+    --lstm: #818cf8;
+    --xgboost: #6ee7b7;
+    --arima: #fb923c;
+    --prophet: #f472b6;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+ 
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(99,102,241,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(99,102,241,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container { max-width: 1200px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+
+  /* HEADER */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 20px 0;
+    margin-bottom: 32px;
+  }
+  .header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: -0.5px;
+    color: var(--text);
+  }
+  .logo span { color: var(--accent); }
+  .api-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 6px;
+  }
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #6ee7b7;
+    animation: pulse 2s infinite;
+  }
+  .dot.error { background: var(--danger); animation: none; }
+  @keyframes pulse {
+    0%,100% { opacity: 1; } 50% { opacity: 0.4; }
+  }
+
+  /* METRIC CARDS */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+  .metric {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    transition: border-color 0.2s;
+  }
+  .metric:hover { border-color: var(--border2); }
+  .metric-label {
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 8px;
+  }
+  .metric-value {
+    font-family: 'Syne', sans-serif;
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1;
+  }
+  .metric-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
+
+
+  .panel {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .panel-header {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .panel-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .panel-body { padding: 18px; }
+
+
+  .state-selector {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  select, input {
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  select:focus, input:focus { border-color: var(--accent2); }
+  select option { background: var(--bg3); }
+  button {
+    background: var(--accent2);
+    color: #fff;
+    border: none;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.1s;
+  }
+  button:hover { opacity: 0.85; }
+  button:active { transform: scale(0.97); }
+  button.secondary {
+    background: transparent;
+    border: 1px solid var(--border2);
+    color: var(--muted);
+  }
+  button.secondary:hover { border-color: var(--border2); color: var(--text); }
+
+ 
+  .chart-wrap { position: relative; width: 100%; height: 260px; }
+
+  .model-badge {
+    font-size: 10px;
+    font-weight: 500;
+    padding: 3px 8px;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .badge-lstm { background: rgba(129,140,248,0.15); color: var(--lstm); border: 1px solid rgba(129,140,248,0.3); }
+  .badge-xgboost { background: rgba(110,231,183,0.12); color: var(--xgboost); border: 1px solid rgba(110,231,183,0.25); }
+  .badge-arima { background: rgba(251,146,60,0.12); color: var(--arima); border: 1px solid rgba(251,146,60,0.25); }
+  .badge-prophet { background: rgba(244,114,182,0.12); color: var(--prophet); border: 1px solid rgba(244,114,182,0.25); }
+
+ 
+  .state-list { max-height: 420px; overflow-y: auto; }
+  .state-list::-webkit-scrollbar { width: 4px; }
+  .state-list::-webkit-scrollbar-track { background: transparent; }
+  .state-list::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+  .state-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background 0.15s;
+    border-radius: 4px;
+    padding: 8px 6px;
+  }
+  .state-item:hover { background: var(--bg3); }
+  .state-item.active { background: rgba(129,140,248,0.08); }
+  .state-name { font-size: 12px; color: var(--text); flex: 1; }
+  .state-mape { font-size: 11px; color: var(--muted); }
+  .mape-bar-wrap { width: 50px; background: var(--bg3); border-radius: 2px; height: 4px; }
+  .mape-bar-fill { height: 4px; border-radius: 2px; }
+
+  .compare-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .compare-table th {
+    text-align: left;
+    padding: 8px 10px;
+    color: var(--muted);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-bottom: 1px solid var(--border);
+    font-weight: 400;
+  }
+  .compare-table td { padding: 10px 10px; border-bottom: 1px solid var(--border); color: var(--text); }
+  .compare-table tr.winner td { color: var(--accent); }
+  .compare-table tr:last-child td { border-bottom: none; }
+
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+  @media (max-width: 700px) { .bottom-grid { grid-template-columns: 1fr; } }
+
+  #map-svg { width: 100%; }
+
+  .loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 200px;
+    color: var(--muted);
+    font-size: 12px;
+    gap: 10px;
+  }
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid var(--border2);
+    border-top-color: var(--accent2);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .error-msg { color: var(--danger); font-size: 12px; padding: 12px; text-align: center; }
+
+  .forecast-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  .forecast-table th {
+    text-align: left; padding: 6px 8px;
+    color: var(--muted); font-size: 10px;
+    text-transform: uppercase; letter-spacing: 0.06em;
+    border-bottom: 1px solid var(--border); font-weight: 400;
+  }
+  .forecast-table td { padding: 8px 8px; border-bottom: 1px solid var(--border); }
+  .forecast-table tr:last-child td { border-bottom: none; }
+
+  .tag {
+    font-size: 10px; padding: 2px 7px;
+    border-radius: 3px; background: var(--bg3);
+    border: 1px solid var(--border2); color: var(--muted);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container">
+    <div class="header-inner">
+      <div class="logo">FORECAST<span>.</span>API</div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <div class="api-status">
+          <div class="dot" id="status-dot"></div>
+          <span id="status-text">connecting...</span>
+        </div>
+        <span class="tag" id="trained-at">—</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="container">
+
+
+  <div class="metrics" id="metrics">
+    <div class="metric"><div class="metric-label">Total states</div><div class="metric-value" id="m-states">—</div></div>
+    <div class="metric"><div class="metric-label">Forecast horizon</div><div class="metric-value">8<span style="font-size:14px;color:var(--muted)"> wks</span></div></div>
+    <div class="metric"><div class="metric-label">Avg MAPE</div><div class="metric-value" id="m-mape">—</div><div class="metric-sub">lower = better</div></div>
+    <div class="metric"><div class="metric-label">Best state</div><div class="metric-value" id="m-best" style="font-size:16px;padding-top:5px;">—</div></div>
+    <div class="metric"><div class="metric-label">LSTM wins</div><div class="metric-value" id="m-lstm">—</div></div>
+    <div class="metric"><div class="metric-label">XGBoost wins</div><div class="metric-value" id="m-xgb">—</div></div>
+  </div>
+
+ 
+  <div class="main-grid">
+
+ 
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">8-week forecast</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="model-badge badge-lstm" id="active-model-badge">—</span>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="state-selector">
+          <select id="state-select" style="flex:1;" onchange="loadForecast(this.value)">
+            <option value="">Select a state…</option>
+          </select>
+          <button class="secondary" onclick="loadRandom()">random ↗</button>
+        </div>
+        <div id="forecast-chart-area">
+          <div class="loading"><div class="spinner"></div>select a state to load forecast</div>
+        </div>
+        <div id="forecast-table-area"></div>
+      </div>
+    </div>
+
+ 
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">All states</span>
+        <input type="text" placeholder="filter…" style="width:100px;" oninput="filterStates(this.value)" id="state-filter">
+      </div>
+      <div class="panel-body" style="padding:8px 12px;">
+        <div class="state-list" id="state-list">
+          <div class="loading"><div class="spinner"></div>loading…</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+ 
+  <div class="bottom-grid">
+
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Model comparison</span>
+        <span id="compare-state-label" style="font-size:11px;color:var(--muted);">—</span>
+      </div>
+      <div class="panel-body">
+        <div id="compare-area">
+          <div class="loading" style="height:140px;">select a state above</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Model wins</span>
+      </div>
+      <div class="panel-body">
+        <div style="position:relative;height:180px;">
+          <canvas id="wins-chart" role="img" aria-label="Bar chart of model win counts across all states">Model win counts.</canvas>
+        </div>
+        <div id="wins-legend" style="display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:11px;color:var(--muted);"></div>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+const API = 'http://localhost:3000';
+let allSummary = {};
+let forecastChart = null;
+let winsChart = null;
+
+async function init() {
+  try {
+    const [health, summary] = await Promise.all([
+      fetch(`${API}/health`).then(r => r.json()),
+      fetch(`${API}/models/summary`).then(r => r.json())
+    ]);
+
+    document.getElementById('status-dot').classList.remove('error');
+    document.getElementById('status-text').textContent = 'api connected';
+    document.getElementById('trained-at').textContent =
+      'trained ' + new Date(summary.trained_at).toLocaleDateString();
+
+    allSummary = summary.model_performance;
+    populateMetrics(summary);
+    populateStateSelect(allSummary);
+    renderStateList(allSummary);
+    buildWinsChart(allSummary);
+
+    document.getElementById('state-select').value = 'California';
+    loadForecast('California');
+
+  } catch(e) {
+    document.getElementById('status-dot').classList.add('error');
+    document.getElementById('status-text').textContent = 'api offline — start server first';
+    document.getElementById('state-list').innerHTML =
+      '<div class="error-msg">Could not connect to localhost:3000<br>Run: python forecasting_system.py</div>';
+  }
+}
+
+function populateMetrics(summary) {
+  const perf = summary.model_performance;
+  const states = Object.keys(perf);
+  const mapes = states.map(s => perf[s].best_mape);
+  const avg = mapes.reduce((a,b)=>a+b,0)/mapes.length;
+  const best = states.reduce((a,b) => perf[a].best_mape < perf[b].best_mape ? a : b);
+  const lstmCount = states.filter(s => perf[s].best_model === 'lstm').length;
+  const xgbCount = states.filter(s => perf[s].best_model === 'xgboost').length;
+
+  document.getElementById('m-states').textContent = states.length;
+  document.getElementById('m-mape').textContent = avg.toFixed(2) + '%';
+  document.getElementById('m-best').textContent = best;
+  document.getElementById('m-lstm').textContent = lstmCount;
+  document.getElementById('m-xgb').textContent = xgbCount;
+}
+
+function populateStateSelect(perf) {
+  const sel = document.getElementById('state-select');
+  Object.keys(perf).sort().forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = s; opt.textContent = s;
+    sel.appendChild(opt);
+  });
+}
+
+function mapeColor(v) {
+  if (v < 1) return '#6ee7b7';
+  if (v < 2) return '#818cf8';
+  if (v < 3) return '#fb923c';
+  return '#f87171';
+}
+
+function modelColor(m) {
+  return { lstm:'#818cf8', xgboost:'#6ee7b7', arima:'#fb923c', prophet:'#f472b6' }[m] || '#888';
+}
+
+function renderStateList(perf, filter='') {
+  const list = document.getElementById('state-list');
+  const states = Object.keys(perf).sort().filter(s =>
+    s.toLowerCase().includes(filter.toLowerCase())
+  );
+  list.innerHTML = states.map(s => {
+    const d = perf[s];
+    const pct = Math.min(d.best_mape / 5 * 100, 100);
+    return `<div class="state-item" onclick="selectState('${s}')" id="si-${s.replace(/ /g,'_')}">
+      <span class="state-name">${s}</span>
+      <span class="model-badge badge-${d.best_model}" style="font-size:9px;">${d.best_model}</span>
+      <span class="state-mape">${d.best_mape.toFixed(2)}%</span>
+      <div class="mape-bar-wrap">
+        <div class="mape-bar-fill" style="width:${pct}%;background:${mapeColor(d.best_mape)};"></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function filterStates(q) { renderStateList(allSummary, q); }
+
+function selectState(s) {
+  document.querySelectorAll('.state-item').forEach(el => el.classList.remove('active'));
+  const el = document.getElementById('si-' + s.replace(/ /g,'_'));
+  if (el) el.classList.add('active');
+  document.getElementById('state-select').value = s;
+  loadForecast(s);
+}
+
+async function loadForecast(state) {
+  if (!state) return;
+  selectStateHighlight(state);
+  document.getElementById('forecast-chart-area').innerHTML =
+    '<div class="loading"><div class="spinner"></div>loading forecast…</div>';
+  document.getElementById('forecast-table-area').innerHTML = '';
+  document.getElementById('compare-area').innerHTML =
+    '<div class="loading" style="height:140px;"><div class="spinner"></div>loading…</div>';
+
+  try {
+    const [fc, cmp] = await Promise.all([
+      fetch(`${API}/forecast/${encodeURIComponent(state)}`).then(r => r.json()),
+      fetch(`${API}/models/compare/${encodeURIComponent(state)}`).then(r => r.json())
+    ]);
+
+    renderForecastChart(fc);
+    renderForecastTable(fc);
+    renderCompare(cmp);
+
+    const badge = document.getElementById('active-model-badge');
+    badge.textContent = fc.best_model;
+    badge.className = `model-badge badge-${fc.best_model}`;
+    document.getElementById('compare-state-label').textContent = state;
+
+  } catch(e) {
+    document.getElementById('forecast-chart-area').innerHTML =
+      `<div class="error-msg">Failed to load forecast for ${state}</div>`;
+  }
+}
+
+function selectStateHighlight(s) {
+  document.querySelectorAll('.state-item').forEach(el => el.classList.remove('active'));
+  const el = document.getElementById('si-' + s.replace(/ /g,'_'));
+  if (el) { el.classList.add('active'); el.scrollIntoView({ block:'nearest' }); }
+}
+
+function loadRandom() {
+  const states = Object.keys(allSummary);
+  const s = states[Math.floor(Math.random() * states.length)];
+  document.getElementById('state-select').value = s;
+  loadForecast(s);
+}
+
+function renderForecastChart(fc) {
+  document.getElementById('forecast-chart-area').innerHTML =
+    '<div class="chart-wrap"><canvas id="fc-chart" role="img" aria-label="Line chart showing 8-week sales forecast">8-week forecast data.</canvas></div>';
+
+  if (forecastChart) { forecastChart.destroy(); forecastChart = null; }
+
+  const labels = fc.forecast.dates.map(d => {
+    const dt = new Date(d);
+    return dt.toLocaleDateString('en-US', { month:'short', day:'numeric' });
+  });
+  const values = fc.forecast.values;
+  const color = modelColor(fc.best_model);
+
+  forecastChart = new Chart(document.getElementById('fc-chart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Forecast (USD)',
+        data: values,
+        borderColor: color,
+        backgroundColor: color + '18',
+        borderWidth: 2,
+        pointBackgroundColor: color,
+        pointRadius: 4,
+        pointHoverRadius: 6,
+        fill: true,
+        tension: 0.3
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => ' $' + (ctx.parsed.y / 1e6).toFixed(1) + 'M'
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#666', font: { family: 'DM Mono', size: 10 } },
+          grid: { color: 'rgba(255,255,255,0.04)' }
+        },
+        y: {
+          ticks: {
+            color: '#666',
+            font: { family: 'DM Mono', size: 10 },
+            callback: v => '$' + (v/1e6).toFixed(0) + 'M'
+          },
+          grid: { color: 'rgba(255,255,255,0.04)' }
+        }
+      }
+    }
+  });
+}
+
+function renderForecastTable(fc) {
+  const rows = fc.forecast.dates.map((d, i) => {
+    const val = fc.forecast.values[i];
+    return `<tr>
+      <td style="color:var(--muted)">${d}</td>
+      <td style="color:var(--accent);font-weight:500">$${(val/1e6).toFixed(1)}M</td>
+      <td style="color:var(--muted)">${fc.best_model.toUpperCase()}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('forecast-table-area').innerHTML = `
+    <table class="forecast-table" style="margin-top:14px;">
+      <thead><tr><th>Date</th><th>Predicted sales</th><th>Model</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+function renderCompare(cmp) {
+  const models = Object.keys(cmp.model_comparison);
+  const rows = models.map(m => {
+    const met = cmp.model_comparison[m];
+    const isWinner = m === cmp.best_model;
+    return `<tr class="${isWinner ? 'winner' : ''}">
+      <td><span class="model-badge badge-${m}">${m}</span>${isWinner ? ' ★' : ''}</td>
+      <td>${met.mape.toFixed(2)}%</td>
+      <td>$${(met.mae/1e6).toFixed(1)}M</td>
+      <td>$${(met.rmse/1e6).toFixed(1)}M</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('compare-area').innerHTML = `
+    <table class="compare-table">
+      <thead><tr><th>Model</th><th>MAPE</th><th>MAE</th><th>RMSE</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <p style="font-size:10px;color:var(--muted);margin-top:10px;">★ = best model selected for forecast</p>`;
+}
+
+function buildWinsChart(perf) {
+  const counts = {};
+  Object.values(perf).forEach(d => { counts[d.best_model] = (counts[d.best_model]||0)+1; });
+  const labels = Object.keys(counts);
+  const vals = labels.map(l => counts[l]);
+  const colors = labels.map(l => modelColor(l));
+
+  if (winsChart) { winsChart.destroy(); }
+  winsChart = new Chart(document.getElementById('wins-chart'), {
+    type: 'bar',
+    data: {
+      labels: labels.map(l => l.toUpperCase()),
+      datasets: [{
+        data: vals,
+        backgroundColor: colors.map(c => c + 'cc'),
+        borderColor: colors,
+        borderWidth: 1,
+        borderRadius: 4
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#666', font: { family: 'DM Mono', size: 11 } }, grid: { display: false } },
+        y: { ticks: { color: '#666', font: { family: 'DM Mono', size: 11 }, stepSize: 1 }, grid: { color: 'rgba(255,255,255,0.04)' } }
+      }
+    }
+  });
+
+  document.getElementById('wins-legend').innerHTML = labels.map((l,i) =>
+    `<span style="display:flex;align-items:center;gap:5px;">
+      <span style="width:8px;height:8px;border-radius:2px;background:${colors[i]};display:inline-block;"></span>
+      ${l.toUpperCase()} — ${vals[i]} states
+    </span>`
+  ).join('');
+}
+
+init();
+</script>
+</body>
+</html>

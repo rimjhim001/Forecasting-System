@@ -1,0 +1,19 @@
+{
+  "trained_at": "2026-05-06T07:27:40.417270",
+  "total_states": 3,
+  "forecast_weeks": 8,
+  "model_performance": {
+    "California": {
+      "best_model": "lstm",
+      "best_mape": 3.1673600802356
+    },
+    "Texas": {
+      "best_model": "lstm",
+      "best_mape": 1.59290137488569
+    },
+    "New York": {
+      "best_model": "lstm",
+      "best_mape": 1.7207944162812492
+    }
+  }
+}
